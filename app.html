@@ -1,0 +1,236 @@
+<!DOCTYPE html> 
+<html>
+<head>
+    <title>Mini Compiler Simulator</title>
+
+    <style>
+        body {
+            font-family: "Segoe UI", sans-serif;
+            background: linear-gradient(135deg, #dfe9f3, #ffffff);
+            color: #2c2c2c;
+        }
+
+        h1 {
+            text-align: center;
+            margin: 20px 0;
+            font-weight: 600;
+        }
+
+        .container {
+            width: 80%;
+            margin: auto;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(12px);
+            border-radius: 15px;
+            border: 1px solid rgba(255,255,255,0.3);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+        }
+
+        .editor-container {
+            display: flex;
+            margin-top: 20px;
+            overflow: hidden;
+        }
+
+        .line-numbers {
+            background: rgba(0,0,0,0.05);
+            padding: 15px 10px;
+            text-align: right;
+            color: #777;
+            user-select: none;
+            font-size: 14px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 260px;
+            background: transparent;
+            color: #2c2c2c;
+            border: none;
+            padding: 15px;
+            font-size: 15px;
+            outline: none;
+            resize: none;
+            line-height: 1.5;
+        }
+
+        textarea:focus {
+            background: rgba(255,255,255,0.3);
+        }
+
+        .btn-container {
+            text-align: center;
+        }
+
+        button {
+            margin-top: 20px;
+            padding: 12px 35px;
+            font-size: 15px;
+            border: none;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: #fff;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .output {
+            margin-top: 25px;
+            padding: 20px;
+            max-height: 260px;
+            overflow-y: auto;
+        }
+
+        .error {
+            color: #e63946;
+            font-weight: 500;
+        }
+
+        .success {
+            color: #2a9d8f;
+            font-weight: 500;
+        }
+
+        .warning {
+            color: #f4a261;
+            font-weight: 500;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0,0,0,0.2);
+            border-radius: 10px;
+        }
+
+    </style>
+</head>
+
+<body>
+
+<h1>Mini Compiler: Lexical, Syntax & Semantic Analysis</h1>
+
+<div class="container">
+
+    <div class="card editor-container">
+        <div class="line-numbers" id="lines">1</div>
+        <textarea id="codeInput" oninput="updateLines()">
+int x = 10;
+int @y = 20
+x = 5
+z = x + a;
+        </textarea>
+    </div>
+
+    <div class="btn-container">
+        <button onclick="analyzeCode()">Run Analysis</button>
+    </div>
+
+    <div class="card output">
+        <h3>Analysis Output</h3>
+        <div id="result"></div>
+    </div>
+
+</div>
+
+<script>
+
+function updateLines() {
+    let text = document.getElementById("codeInput").value;
+    let count = text.split("\n").length;
+    let nums = "";
+    for (let i = 1; i <= count; i++) nums += i + "<br>";
+    document.getElementById("lines").innerHTML = nums;
+}
+
+function analyzeCode() {
+    let code = document.getElementById("codeInput").value;
+    let lines = code.split("\n");
+    let result = "";
+
+    let declared = new Set(); // semantic tracking
+
+    // -------- LEXICAL --------
+    result += "<b>Lexical Analysis:</b><br><br>";
+
+    lines.forEach((line, i) => {
+        for (let ch of line) {
+            if (!/[a-zA-Z0-9_=+\-*/;(){}<> ]/.test(ch)) {
+                result += `<span class="error">[Line ${i+1}] Invalid token '${ch}'</span><br>`;
+            }
+        }
+    });
+
+    // -------- SYNTAX --------
+    result += "<br><b>Syntax Analysis:</b><br><br>";
+
+    lines.forEach((line, i) => {
+        let t = line.trim();
+        if (t === "") return;
+
+        if (!t.endsWith(";")) {
+            result += `<span class="warning">[Line ${i+1}] Missing ';' → Inserted</span><br>`;
+        }
+
+        if (t.includes(" ") && !t.includes("=") && !t.startsWith("int")) {
+            result += `<span class="error">[Line ${i+1}] Missing '=' → Skipped</span><br>`;
+        }
+
+        if (t.includes("=") && t.endsWith(";")) {
+            result += `<span class="success">[Line ${i+1}] ✔ Valid Statement</span><br>`;
+        }
+    });
+
+    // -------- SEMANTIC --------
+    result += "<br><b>Semantic Analysis:</b><br><br>";
+
+    lines.forEach((line, i) => {
+        let t = line.trim();
+        if (t === "") return;
+
+        // Declaration
+        if (t.startsWith("int ")) {
+            let varName = t.split(" ")[1];
+            declared.add(varName);
+        }
+
+        // Assignment
+        if (t.includes("=")) {
+            let parts = t.split("=");
+            let left = parts[0].trim();
+            let right = parts[1].replace(";", "").trim();
+
+            if (!declared.has(left) && !left.startsWith("int")) {
+                result += `<span class="error">[Line ${i+1}] Variable '${left}' not declared</span><br>`;
+            }
+
+            let tokens = right.split(/[\+\-\*\/ ]/);
+            tokens.forEach(token => {
+                if (isNaN(token) && token !== "" && !declared.has(token)) {
+                    result += `<span class="error">[Line ${i+1}] Variable '${token}' not declared</span><br>`;
+                }
+            });
+        }
+    });
+
+    result += "<br><span class='success'>✔ Analysis Completed</span>";
+
+    document.getElementById("result").innerHTML = result;
+}
+
+updateLines();
+
+</script>
+
+</body>
+</html>
